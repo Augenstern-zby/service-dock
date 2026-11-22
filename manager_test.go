@@ -121,3 +121,122 @@ func TestBrowserBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestScheduleAndDelete(t *testing.T) {
+	root := t.TempDir()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := spec{Name: "preview", Dir: root, Start: []string{exe, "-test.run=TestHelper", "--", "dock-test-helper", "serve", root}}
+	if err := register(root, s); err != nil {
+		t.Fatal(err)
+	}
+	m := manager{root: root, processes: map[string]*process{}}
+	defer m.close()
+	post := func(action, token string, want int) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/api/services/preview/"+action, nil)
+		req.Host = "localhost:9764"
+		req.Header.Set("X-Dock-Token", token)
+		res := httptest.NewRecorder()
+		m.handler("9764", "secret")(res, req)
+		if res.Code != want {
+			t.Fatalf("%s: %d %s", action, res.Code, res.Body.String())
+		}
+	}
+	post("schedule?start=08:00&stop=18:30", "", 403)
+	post("schedule?start=08:00&stop=18:30", "secret", 200)
+	post("schedule?start=&stop=25:00", "secret", 409)
+	post("schedule?start=08:00&stop=08:00", "secret", 409)
+	post("schedule", "secret", 400)
+	if err := register(root, s); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := m.list()
+	if err != nil || len(rows) != 1 || rows[0].Schedule != (dailySchedule{Start: "08:00", Stop: "18:30"}) {
+		t.Fatalf("schedule not preserved: %+v, %v", rows, err)
+	}
+	morning := time.Date(2026, 11, 22, 8, 0, 0, 0, time.Local)
+	m.runDue(morning.Add(-time.Minute))
+	if m.processes[s.Name].running() {
+		t.Fatal("started early")
+	}
+	m.runDue(morning)
+	if !m.processes[s.Name].running() {
+		t.Fatal("expected running service")
+	}
+	m.runDue(morning.Add(10*time.Hour + 30*time.Minute))
+	if m.processes[s.Name].running() {
+		t.Fatal("scheduled stop failed")
+	}
+	post("schedule?start=&stop=", "secret", 200)
+	m.runDue(morning.AddDate(0, 0, 1))
+	if m.processes[s.Name].running() {
+		t.Fatal("cancelled start ran")
+	}
+	post("delete", "", 403)
+	post("delete", "secret", 200)
+	rows, err = m.list()
+	if err != nil || len(rows) != 0 || len(m.processes) != 0 {
+		t.Fatalf("deletion incomplete: %+v, %v", rows, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, s.Name+".log")); err != nil {
+		t.Fatal("log not preserved:", err)
+	}
+	post("delete", "secret", 409)
+}
+
+func TestUnmanageRunning(t *testing.T) {
+	root := t.TempDir()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper := func(mode string) []string {
+		return []string{exe, "-test.run=TestHelper", "--", "dock-test-helper", mode, root}
+	}
+	s := spec{Name: "preview", Dir: root, Start: helper("serve"), Stop: helper("stop"), Schedule: dailySchedule{Stop: "09:00"}}
+	if err := register(root, s); err != nil {
+		t.Fatal(err)
+	}
+	m := manager{root: root, processes: map[string]*process{}}
+	if err := m.act(s.Name, "start"); err != nil {
+		t.Fatal(err)
+	}
+	proc := m.processes[s.Name]
+	t.Cleanup(func() {
+		if proc.running() {
+			proc.cmd.Process.Kill()
+			<-proc.done
+		}
+	})
+	deadline := time.Now().Add(4 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(root, "ready")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("service did not become ready")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := m.act(s.Name, "delete"); err != nil {
+		t.Fatal(err)
+	}
+	m.runDue(time.Date(2026, 11, 22, 9, 0, 0, 0, time.Local))
+	m.close()
+	rows, err := m.list()
+	if err != nil || len(rows) != 0 || len(m.processes) != 0 {
+		t.Fatalf("still managed: %+v, %v", rows, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "stop")); !os.IsNotExist(err) {
+		t.Fatal("unexpected stop hook", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "stop"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !proc.wait(4*time.Second) || proc.err != nil {
+		t.Fatal("detached process did not exit normally")
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 )
@@ -16,25 +17,47 @@ import (
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 type spec struct {
-	Name  string   `json:"name"`
-	Dir   string   `json:"cwd"`
-	Start []string `json:"start"`
-	Stop  []string `json:"stop,omitempty"`
+	Name     string        `json:"name"`
+	Dir      string        `json:"cwd"`
+	Start    []string      `json:"start"`
+	Stop     []string      `json:"stop,omitempty"`
+	Schedule dailySchedule `json:"schedule"`
+}
+
+type dailySchedule struct {
+	Start string `json:"start"`
+	Stop  string `json:"stop"`
+}
+
+func (d dailySchedule) validate() error {
+	for _, clock := range []string{d.Start, d.Stop} {
+		if clock != "" {
+			parsed, err := time.Parse("15:04", clock)
+			if err != nil || parsed.Format("15:04") != clock {
+				return errors.New("时间必须为 24 小时制 HH:MM")
+			}
+		}
+	}
+	if d.Start != "" && d.Start == d.Stop {
+		return errors.New("启动和停止时间不能相同")
+	}
+	return nil
 }
 
 type status struct {
-	Name   string `json:"name"`
-	Dir    string `json:"cwd"`
-	State  string `json:"state"`
-	PID    int    `json:"pid"`
-	Custom bool   `json:"customStop"`
+	Name     string        `json:"name"`
+	Dir      string        `json:"cwd"`
+	State    string        `json:"state"`
+	PID      int           `json:"pid"`
+	Custom   bool          `json:"customStop"`
+	Schedule dailySchedule `json:"schedule"`
 }
 
 func (s spec) validate() error {
 	if !validName.MatchString(s.Name) || !filepath.IsAbs(s.Dir) || len(s.Start) == 0 || s.Start[0] == "" || (len(s.Stop) > 0 && s.Stop[0] == "") {
 		return errors.New("无效的名称、工作目录或命令")
 	}
-	return nil
+	return s.Schedule.validate()
 }
 
 func resolve(argv []string) error {
@@ -63,15 +86,22 @@ func register(root string, s spec) error {
 	data, err := os.ReadFile(path)
 	if err == nil {
 		var old spec
-		if json.Unmarshal(data, &old) == nil && reflect.DeepEqual(old, s) {
-			return nil
+		if json.Unmarshal(data, &old) == nil {
+			s.Schedule = old.Schedule
+			if reflect.DeepEqual(old, s) {
+				return nil
+			}
 		}
 		return errors.New("同名服务已有不同定义，未覆盖；请更换服务名")
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	file, err := os.CreateTemp(root, ".register-")
+	return writeSpec(path, s, false)
+}
+
+func writeSpec(path string, s spec, replace bool) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".register-")
 	if err != nil {
 		return err
 	}
@@ -84,12 +114,16 @@ func register(root string, s spec) error {
 	if cerr != nil {
 		return cerr
 	}
+	if replace {
+		return os.Rename(file.Name(), path)
+	}
 	return os.Link(file.Name(), path)
 }
 
 type process struct {
 	cmd     *exec.Cmd
-	kill    func()
+	mu      sync.Mutex
+	tree    *processTree
 	done    chan struct{}
 	err     error
 	stopped bool
@@ -100,13 +134,38 @@ func launch(dir string, argv []string, log *os.File) (*process, error) {
 	cmd.Dir = dir
 	cmd.Stdout = log
 	cmd.Stderr = log
-	kill, err := startTree(cmd)
+	tree, err := startTree(cmd)
 	if err != nil {
 		return nil, err
 	}
-	proc := &process{cmd: cmd, kill: kill, done: make(chan struct{})}
-	go func() { proc.err = cmd.Wait(); kill(); close(proc.done) }()
+	proc := &process{cmd: cmd, tree: tree, done: make(chan struct{})}
+	go func() { proc.err = cmd.Wait(); proc.kill(); close(proc.done) }()
 	return proc, nil
+}
+
+func (p *process) kill() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.tree != nil {
+		p.tree.kill()
+		p.tree = nil
+	}
+}
+
+func (p *process) forget(path string) error {
+	if p == nil {
+		return os.Remove(path)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.tree == nil {
+		return os.Remove(path)
+	}
+	if err := p.tree.forget(path); err != nil {
+		return err
+	}
+	p.tree = nil
+	return nil
 }
 
 func (p *process) running() bool {
@@ -170,7 +229,7 @@ func (m *manager) list() ([]status, error) {
 		if err != nil {
 			return nil, err
 		}
-		state := status{Name: s.Name, Dir: s.Dir, State: "inactive", Custom: len(s.Stop) > 0}
+		state := status{Name: s.Name, Dir: s.Dir, State: "inactive", Custom: len(s.Stop) > 0, Schedule: s.Schedule}
 		p := m.processes[s.Name]
 		if p.running() {
 			state.State = "active"
@@ -190,7 +249,61 @@ func (m *manager) act(name, verb string) error {
 	if err != nil {
 		return err
 	}
-	p := m.processes[name]
+	if verb == "delete" {
+		if err := m.processes[name].forget(filepath.Join(m.root, name+".json")); err != nil {
+			return err
+		}
+		delete(m.processes, name)
+		return nil
+	}
+	return m.control(s, verb)
+}
+
+func (m *manager) setSchedule(name string, schedule dailySchedule) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := schedule.validate(); err != nil {
+		return err
+	}
+	s, err := m.read(name)
+	if err != nil {
+		return err
+	}
+	s.Schedule = schedule
+	return writeSpec(filepath.Join(m.root, name+".json"), s, true)
+}
+
+func (m *manager) runDue(now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	files, err := os.ReadDir(m.root)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "读取定时设置：", err)
+		return
+	}
+	clock := now.Format("15:04")
+	for _, file := range files {
+		name, ok := strings.CutSuffix(file.Name(), ".json")
+		if !ok {
+			continue
+		}
+		s, err := m.read(name)
+		if err == nil {
+			switch clock {
+			case s.Schedule.Start:
+				err = m.control(s, "start")
+			case s.Schedule.Stop:
+				err = m.control(s, "stop")
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, clock, name, err)
+		}
+	}
+}
+
+func (m *manager) control(s spec, verb string) error {
+	p := m.processes[s.Name]
 	if verb != "start" && verb != "stop" && verb != "restart" {
 		return errors.New("未知操作")
 	}
@@ -198,7 +311,7 @@ func (m *manager) act(name, verb string) error {
 		return nil
 	}
 	if verb != "start" && p.running() {
-		if err = m.stop(s, p); err != nil {
+		if err := m.stop(s, p); err != nil {
 			return err
 		}
 	}
@@ -214,10 +327,10 @@ func (m *manager) act(name, verb string) error {
 	if err != nil {
 		failed := &process{err: err, done: make(chan struct{})}
 		close(failed.done)
-		m.processes[name] = failed
+		m.processes[s.Name] = failed
 		return err
 	}
-	m.processes[name] = p
+	m.processes[s.Name] = p
 	return nil
 }
 

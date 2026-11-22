@@ -9,3 +9,5 @@ description: Start and manage long-running local project services on Windows or 
 4. Check `service-dock list` and the expected health endpoint or observable output. Report the name, actual state, stop strategy and verified URL. Running does not mean ready. On failure read `NAME.log` in the manager data directory; do not launch an unmanaged duplicate.
 
 Use `service-dock stop NAME` and `service-dock restart NAME`; do not rerun the project's hook independently. If a custom stop fails or the service remains alive, report the error rather than force-killing it. Use `service-dock start NAME` for a stopped registration.
+
+For daily scheduling, `service-dock schedule NAME START STOP` replaces both times (manager-local `HH:MM`, or `-` to disable that action). Check `service-dock list` first to preserve any time the user did not ask to change. The manager must stay running. To unmanage a service in any state, use `service-dock delete NAME` without starting or stopping it. This removes its registration and schedule only. A running instance remains independent; `run` starts a new instance rather than adopting it.

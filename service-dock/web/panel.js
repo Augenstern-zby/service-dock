@@ -1,6 +1,6 @@
 const byId = id => document.getElementById(id);
 const labels = {active: '运行中', inactive: '已停止', failed: '异常', activating: '启动中', deactivating: '停止中', reloading: '重载中'};
-const verbs = {start: '启动', stop: '停止', restart: '重启'};
+const verbs = {start: '启动', stop: '停止', restart: '重启', delete: '取消管理', schedule: '定时'};
 let records = [], loaded = false, busy = false, previous = null, syncError = false, filter = 'all';
 
 function icon(name) {
@@ -38,6 +38,8 @@ function render() {
     const info = element('div', '', '');
     info.append(element('strong', '', item.name), element('span', 'meta', item.cwd + (item.pid ? ` · PID ${item.pid}` : '')));
     info.title = info.lastChild.textContent;
+    const times = ['start','stop'].filter(key => item.schedule[key]).map(key => `${item.schedule[key]} ${verbs[key]}`);
+    if (times.length) info.append(element('span', 'mode', `每天 ${times.join(' · ')}`));
     identity.append(tile,info);
     const actions = element('div', 'actions', '');
     for (const verb of (item.state === 'active' ? ['restart', 'stop'] : ['inactive', 'failed'].includes(item.state) ? ['start'] : [])) {
@@ -47,6 +49,22 @@ function render() {
       button.onclick = () => change(item.name, verb);
       actions.append(button);
     }
+    const timer = element('button', 'act', '定时');
+    timer.setAttribute('aria-label', `设置 ${item.name} 的定时`);
+    timer.onclick = () => {
+      byId('schedule-name').textContent = item.name;
+      byId('start-time').value = item.schedule.start;
+      byId('stop-time').value = item.schedule.stop;
+      byId('schedule-error').textContent = '';
+      byId('schedule').showModal();
+    };
+    actions.append(timer);
+    const remove = element('button', 'act danger', '取消管理');
+    remove.setAttribute('aria-label', `取消管理 ${item.name}`);
+    remove.onclick = () => {
+      if (confirm(`将 ${item.name} 移出服务列表并清除定时设置？不会启动或停止服务，项目文件和日志也会保留。`)) change(item.name, 'delete');
+    };
+    actions.append(remove);
     row.append(identity, element('span', `badge ${item.state}`, labels[item.state] || item.state), element('span','mode',item.customStop ? '项目命令' : '进程树'), actions);
     return row;
   }));
@@ -84,14 +102,20 @@ async function refresh() {
   } finally { busy = false; render(); }
 }
 
-async function change(name, verb) {
-  if (busy) return;
+async function change(name, verb, query = '') {
+  if (busy) return false;
   busy = true;
   document.querySelectorAll('.act').forEach(button => { button.disabled = true; });
   notice('');
   try {
-    await request(`/api/services/${encodeURIComponent(name)}/${verb}`, {method:'POST', headers:{'X-Dock-Action':'1'}});
-  } catch (error) { notice(`${verbs[verb]}失败：${error.message}`); }
+    await request(`/api/services/${encodeURIComponent(name)}/${verb}${query}`, {method:'POST', headers:{'X-Dock-Action':'1'}});
+    return true;
+  } catch (error) {
+    const message = `${verbs[verb]}失败：${error.message}`;
+    if (verb === 'schedule') byId('schedule-error').textContent = message;
+    else notice(message);
+    return false;
+  }
   finally {
     busy = false;
     document.querySelectorAll('.act').forEach(button => { button.disabled = false; });
@@ -99,6 +123,12 @@ async function change(name, verb) {
   }
 }
 
+byId('cancel-schedule').onclick = () => byId('schedule').close();
+byId('schedule-form').onsubmit = async event => {
+  event.preventDefault();
+  const params = new URLSearchParams({start: byId('start-time').value, stop: byId('stop-time').value});
+  if (await change(byId('schedule-name').textContent, 'schedule', `?${params}`)) byId('schedule').close();
+};
 byId('guide').onclick = () => byId('help').showModal();
 byId('refresh').onclick = async () => {
   if (busy) return;
@@ -115,4 +145,4 @@ document.querySelectorAll('[data-filter]').forEach(tab => tab.onclick = () => {
 });
 byId('address').textContent = location.host;
 refresh();
-setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+setInterval(() => { if (!document.hidden && !byId('schedule').open) refresh(); }, 5000);

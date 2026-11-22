@@ -21,6 +21,10 @@ service-dock stop web-preview
 
 Windows 示例：`service-dock run web-preview -- powershell.exe -NoProfile -File .\serve.ps1 --stop-cmd powershell.exe -NoProfile -File .\stop.ps1`。示例脚本由项目提供。若没有专用停止命令，省略整个 `--stop-cmd ...`，例如 `service-dock run docs -- python3 -m http.server 8123 --bind 127.0.0.1`。
 
+在服务行点「定时」，分别填写每日启动、停止时间，留空即取消对应操作。也可执行 `service-dock schedule web-preview 09:00 18:30`；只保留定时停止用 `service-dock schedule web-preview - 18:30`，全部取消用 `service-dock schedule web-preview - -`。按管理器本机时间执行，两个时间不能相同。设置随登记保存，关闭浏览器不影响执行；管理器退出期间错过的操作不会补跑。定时操作失败时，错误输出在管理器终端。
+
+点「取消管理」并确认，或执行 `service-dock delete web-preview`。此操作只移除登记和定时设置，不执行启停命令，也不删除项目文件或日志。运行中的实例会继续运行，退出管理器也不会停止它；之后请使用项目自身的方式控制该实例。再次执行 `run` 会尝试启动新实例，不会接管旧进程。
+
 - 启动命令必须在前台持续运行，停止命令必须只针对该实例。两者都按参数列表执行，不自动经 shell；可执行文件在登记时解析，脚本在登记的工作目录运行，环境来自管理器。不要在参数中放密钥。
 - 项目停止命令优先。该命令失败、超过 8 秒或完成后 4 秒主进程仍在运行时，会报告失败且不重启；不会偷偷换成强杀。若未提供停止命令，Linux 向独立进程组发送 TERM，3 秒后必要时 KILL；Windows 关闭 Job Object 来终止受管树。退出整个管理器时会兜底清理。
 - Linux 数据位于 `${XDG_CONFIG_HOME:-~/.config}/service-dock`，Windows 为 `%AppData%\service-dock`。每个服务一份 JSON、一个本次启动的日志。相同定义可重复登记，不同定义不覆盖。关闭管理器后可编辑或移除定义。重启后保留目录、不自动重启服务。不要在 Linux 强杀管理器，异常退出后先核查遗留进程再启动服务。

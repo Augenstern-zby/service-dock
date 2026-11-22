@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -63,7 +64,18 @@ func (m *manager) handler(port, token string) http.HandlerFunc {
 			}
 			parts := strings.Split(r.URL.Path, "/")
 			if len(parts) == 5 && parts[1] == "api" && parts[2] == "services" {
-				if err := m.act(parts[3], parts[4]); err != nil {
+				var err error
+				if parts[4] == "schedule" {
+					params, parseErr := url.ParseQuery(r.URL.RawQuery)
+					if parseErr != nil || len(params) != 2 || len(params["start"]) != 1 || len(params["stop"]) != 1 {
+						jsonReply(w, 400, map[string]string{"error": "请分别指定启动和停止时间，留空表示关闭"})
+						return
+					}
+					err = m.setSchedule(parts[3], dailySchedule{Start: params.Get("start"), Stop: params.Get("stop")})
+				} else {
+					err = m.act(parts[3], parts[4])
+				}
+				if err != nil {
 					jsonReply(w, 409, map[string]string{"error": err.Error()})
 					return
 				}
@@ -112,11 +124,16 @@ func serve(root, port string) error {
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	fmt.Printf("Service Dock: http://127.0.0.1:%s\n", port)
-	select {
-	case err = <-done:
-		return err
-	case <-ctx.Done():
-		return server.Shutdown(context.Background())
+	for {
+		next := time.Now().Truncate(time.Minute).Add(time.Minute)
+		select {
+		case err = <-done:
+			return err
+		case <-ctx.Done():
+			return server.Shutdown(context.Background())
+		case <-time.After(time.Until(next)):
+			m.runDue(time.Now())
+		}
 	}
 }
 
@@ -156,6 +173,8 @@ const usage = `Service Dock · 本机服务台
   service-dock install-skill               为当前用户安装 Agent skill
   service-dock run NAME -- CMD ARG... [--stop-cmd CMD ARG...]
   service-dock start|stop|restart NAME     操作已登记服务
+  service-dock delete NAME                 取消管理并清除定时，不改变服务运行状态
+  service-dock schedule NAME HH:MM HH:MM   每日启动、停止时间，用 - 关闭对应定时
   service-dock list                        列出状态
 可设置 SERVICE_DOCK_PORT 和 SERVICE_DOCK_HOME。`
 
@@ -223,11 +242,29 @@ func run(args []string) error {
 			}
 			verb = "start"
 		}
-		if verb != "start" && verb != "stop" && verb != "restart" {
+		if verb != "start" && verb != "stop" && verb != "restart" && verb != "schedule" && verb != "delete" {
 			return errors.New(usage)
 		}
 		method = "POST"
 		path += "/" + args[1] + "/" + verb
+		if verb == "schedule" {
+			if len(args) != 4 {
+				return errors.New(usage)
+			}
+			schedule := dailySchedule{Start: args[2], Stop: args[3]}
+			if schedule.Start == "-" {
+				schedule.Start = ""
+			}
+			if schedule.Stop == "-" {
+				schedule.Stop = ""
+			}
+			if err := schedule.validate(); err != nil {
+				return err
+			}
+			path += "?" + url.Values{"start": {schedule.Start}, "stop": {schedule.Stop}}.Encode()
+		} else if verb == "delete" && len(args) != 2 {
+			return errors.New(usage)
+		}
 	}
 	req, err := http.NewRequest(method, "http://127.0.0.1:"+port+path, nil)
 	if err != nil {

@@ -9,4 +9,10 @@
 <div class="tools"><div class="tabs" aria-label="筛选服务"><button data-filter="all" aria-pressed="true">全部</button><button data-filter="active" aria-pressed="false">运行中</button><button data-filter="inactive" aria-pressed="false">已停止</button><button data-filter="failed" aria-pressed="false">异常</button></div><label class="search"><img src="/vendor/icons/search.svg" alt=""><input type="search" id="search" aria-label="搜索服务名或目录" placeholder="搜索服务名或目录"></label></div>
 <p id="notice" role="alert" hidden></p><div class="colheads grid" aria-hidden="true"><span>服务 / 工作目录</span><span>状态</span><span>停止方式</span><span>操作</span></div><div id="rows"></div><div id="empty" class="empty"><img src="/vendor/icons/layers.svg" alt=""><h3 id="empty-title">正在读取服务…</h3><p id="empty-copy"></p></div>
 <footer><span><i id="sync-dot"></i><span id="sync" role="status">连接中</span></span><span id="platform">本机管理器</span></footer></section>
-</main><dialog id="help" aria-labelledby="guide-title"><div class="pico"><article class="animate__animated animate__fadeInUp"><h2 id="guide-title">接入一个服务</h2><p>运行一次安装命令，然后在新的 Agent 会话中打开项目。</p><pre><code>service-dock install-skill</code></pre><p>告诉 Agent：「启动当前项目，登记项目提供的启动和停止命令。」</p><p>没有专用停止命令时，面板会标记为「进程树」。面板只管理通过 Service Dock 登记的服务。</p><form method="dialog"><button>知道了</button></form></article></div></dialog></body></html>
+</main><dialog id="schedule" aria-labelledby="schedule-title"><div class="pico"><article>
+<h2 id="schedule-title">每日定时</h2><p id="schedule-name"></p>
+<form id="schedule-form"><label>启动时间<input id="start-time" type="time"></label><label>停止时间<input id="stop-time" type="time"></label>
+<p>按管理器本机时间执行，留空即关闭该项。管理器退出期间不执行，也不补跑。</p>
+<p id="schedule-error" role="alert"></p><div class="dialog-actions"><button type="button" class="secondary outline" id="cancel-schedule">取消</button><button type="submit">保存</button></div></form>
+</article></div></dialog>
+<dialog id="help" aria-labelledby="guide-title"><div class="pico"><article class="animate__animated animate__fadeInUp"><h2 id="guide-title">接入一个服务</h2><p>运行一次安装命令，然后在新的 Agent 会话中打开项目。</p><pre><code>service-dock install-skill</code></pre><p>告诉 Agent：「启动当前项目，登记项目提供的启动和停止命令。」</p><p>没有专用停止命令时，面板会标记为「进程树」。面板只管理通过 Service Dock 登记的服务。</p><form method="dialog"><button>知道了</button></form></article></div></dialog></body></html>

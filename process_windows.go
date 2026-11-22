@@ -1,31 +1,51 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
-	"sync"
 	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-func startTree(cmd *exec.Cmd) (func(), error) {
+type processTree struct{ job windows.Handle }
+
+func (tree *processTree) setLimit(flags uint32) error {
+	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
+	limits.BasicLimitInformation.LimitFlags = flags
+	_, err := windows.SetInformationJobObject(tree.job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits)))
+	return err
+}
+
+func (tree *processTree) kill() { windows.CloseHandle(tree.job) }
+
+func (tree *processTree) forget(path string) error {
+	if err := tree.setLimit(0); err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
+		return errors.Join(err, tree.setLimit(windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE))
+	}
+	windows.CloseHandle(tree.job)
+	return nil
+}
+
+func startTree(cmd *exec.Cmd) (*processTree, error) {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	closeJob := sync.OnceFunc(func() { windows.CloseHandle(job) })
-	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
-	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	_, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits)))
+	tree := &processTree{job: job}
+	err = tree.setLimit(windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
 	if err != nil {
-		closeJob()
+		tree.kill()
 		return nil, err
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED, HideWindow: true}
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NEW_PROCESS_GROUP, HideWindow: true}
 	if err = cmd.Start(); err != nil {
-		closeJob()
+		tree.kill()
 		return nil, err
 	}
 	handle, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
@@ -39,10 +59,10 @@ func startTree(cmd *exec.Cmd) (func(), error) {
 	if err != nil {
 		cmd.Process.Kill()
 		cmd.Wait()
-		closeJob()
+		tree.kill()
 		return nil, err
 	}
-	return closeJob, nil
+	return tree, nil
 }
 
 func resumeMainThread(pid uint32) error {

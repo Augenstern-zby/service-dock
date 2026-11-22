@@ -1,0 +1,37 @@
+# Service Dock · 服务工作台
+
+一个 Go 可执行文件管理 Windows / Linux 本机开发服务。浏览器界面、图标、动效、Agent skill 全部内嵌，运行无需 Python、Node、systemd 或互联网。
+
+## 安装
+
+从 `dist/` 解压对应平台的 ZIP。Linux 执行 `./service-dock serve`，Windows 在 PowerShell 执行 `.\service-dock.exe serve`（也可双击）。打开 **http://127.0.0.1:9764**。保留管理器进程；关闭浏览器不影响服务。Ctrl+C 会停止受管服务再退出。
+
+另开终端，在解压目录执行 `./service-dock install-skill` 或 `.\service-dock.exe install-skill`，新开 Agent 会话。如果二进制不在 PATH，请把绝对路径告诉 Agent。安装仅写入 `~/.agents/skills/service-dock/SKILL.md`，不同内容不会被覆盖。其他兼容客户端可复制该文件至其 skill 目录。
+
+## 登记与控制
+
+在项目里告诉 Agent：「启动本项目的预览服务，登记项目的启动和停止命令」。Agent 从项目脚本、README 查找两条命令。也可手动执行（以下假设二进制在 PATH）：
+
+```sh
+service-dock run web-preview -- ./scripts/serve.sh --stop-cmd ./scripts/stop.sh
+service-dock list
+service-dock restart web-preview
+service-dock stop web-preview
+```
+
+Windows 示例：`service-dock run web-preview -- powershell.exe -NoProfile -File .\serve.ps1 --stop-cmd powershell.exe -NoProfile -File .\stop.ps1`。示例脚本由项目提供。若没有专用停止命令，省略整个 `--stop-cmd ...`，例如 `service-dock run docs -- python3 -m http.server 8123 --bind 127.0.0.1`。
+
+- 启动命令必须在前台持续运行，停止命令必须只针对该实例。两者都按参数列表执行，不自动经 shell；可执行文件在登记时解析，脚本在登记的工作目录运行，环境来自管理器。不要在参数中放密钥。
+- 项目停止命令优先。该命令失败、超过 8 秒或完成后 4 秒主进程仍在运行时，会报告失败且不重启；不会偷偷换成强杀。若未提供停止命令，Linux 向独立进程组发送 TERM，3 秒后必要时 KILL；Windows 关闭 Job Object 来终止受管树。退出整个管理器时会兜底清理。
+- Linux 数据位于 `${XDG_CONFIG_HOME:-~/.config}/service-dock`，Windows 为 `%AppData%\service-dock`。每个服务一份 JSON、一个本次启动的日志。相同定义可重复登记，不同定义不覆盖。关闭管理器后可编辑或移除定义。重启后保留目录、不自动重启服务。不要在 Linux 强杀管理器，异常退出后先核查遗留进程再启动服务。
+- 可设置 `SERVICE_DOCK_HOME`（私有本地目录，支持硬链接的文件系统）、`SERVICE_DOCK_PORT`（默认 9764），管理器和 CLI 要一致。仅供可信单用户本机；不要反向代理到公网。网页没有命令编辑入口，跨来源操作会被拒绝。
+
+## 从 Python 版升级
+
+不自动导入、停止或删除旧 systemd 服务。先记录旧 unit 的目录和命令，再停止对应 unit：`systemctl --user stop service-dock-NAME.service`；退出旧 Python 面板后启动新版并重新登记。若旧 skill 是符号链接，先确认链接目的地，再移除该链接后安装独立副本。
+
+## 开发与打包
+
+Go 1.23+：`go test -race ./...`；`go build -o service-dock-bin .`。`sh release.sh` 在 Linux/macOS 构建机生成 Linux/Windows 的 amd64 和 arm64 ZIP 及 SHA-256 清单（需 Go、zip、sha256sum）。Windows 使用 `golang.org/x/sys/windows` 管理 Job Object。Linux 不链接 libc。无前端构建步骤。
+
+界面使用 Pico CSS 2.1.1 的弹窗内容与表单组件、Lucide 0.468.0 图标、Animate.css 4.1.1 的用户触发动效，支持减少动态效果。第三方原始许可证在 `service-dock/web/vendor/`；发布包也包含许可证。

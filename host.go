@@ -23,16 +23,16 @@ type hostSample struct {
 }
 
 type hostStats struct {
-	Platform string      `json:"platform"`
-	CPUs     int         `json:"cpus"`
-	Load     *float64    `json:"load"`
-	CPU      *float64    `json:"cpu"`
-	Memory   *spaceUsage `json:"memory"`
-	Disk     *spaceUsage `json:"disk"`
-	DiskRead  *float64   `json:"diskRead"`
-	DiskWrite *float64   `json:"diskWrite"`
-	Download  *float64   `json:"download"`
-	Upload    *float64   `json:"upload"`
+	Platform  string      `json:"platform"`
+	CPUs      int         `json:"cpus"`
+	Load      *float64    `json:"load"`
+	CPU       *float64    `json:"cpu"`
+	Memory    *spaceUsage `json:"memory"`
+	Disk      *spaceUsage `json:"disk"`
+	DiskRead  *float64    `json:"diskRead"`
+	DiskWrite *float64    `json:"diskWrite"`
+	Download  *float64    `json:"download"`
+	Upload    *float64    `json:"upload"`
 }
 
 type hostMonitor struct {

@@ -70,4 +70,4 @@ body:has(.host-stats:popover-open) .host-toggle{background:#edf5e9;border-color:
 @media(max-width:760px){.host-stats{right:16px}.top .host-toggle{margin-left:0}}
 @media(max-width:570px){.host-stats{top:49px}}
 @media(max-width:410px){.top{gap:8px}.top .host{display:none}#guide{margin-left:auto}#guide span{display:none}.host-stats{padding-inline:14px}}
-@media(max-width:360px){.host-rates{grid-template-columns:1fr}}
+@media(max-width:360px){.top{gap:6px}.brand{font-size:17px;gap:7px;white-space:nowrap}.brand img{width:29px}.top .quiet{padding-inline:9px}.host-rates{grid-template-columns:1fr}}

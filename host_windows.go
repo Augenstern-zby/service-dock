@@ -25,15 +25,15 @@ type memoryStatusEx struct {
 	length, load                     uint32
 	totalPhysical, availablePhysical uint64
 	totalPage, availablePage         uint64
-	totalVirtual, availableVirtual  uint64
+	totalVirtual, availableVirtual   uint64
 	availableExtendedVirtual         uint64
 }
 
 type pdhRawCounter struct {
-	status              uint32
-	timestamp           windows.Filetime
-	first, second       int64
-	multiCount          uint32
+	status        uint32
+	timestamp     windows.Filetime
+	first, second int64
+	multiCount    uint32
 }
 
 func readHostSample() hostSample {

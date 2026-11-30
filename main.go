@@ -37,6 +37,7 @@ func jsonReply(w http.ResponseWriter, code int, value any) {
 func (m *manager) handler(port, token string) http.HandlerFunc {
 	web, _ := fs.Sub(assets, "service-dock/web")
 	static := http.FileServerFS(web)
+	host := hostMonitor{}
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -55,6 +56,10 @@ func (m *manager) handler(port, token string) http.HandlerFunc {
 			jsonReply(w, 200, rows)
 			return
 		}
+		if r.Method == "GET" && r.URL.Path == "/api/host" {
+			jsonReply(w, 200, host.stats())
+			return
+		}
 		if r.Method == "POST" {
 			localUI := r.Header.Get("Origin") == "http://"+r.Host && r.Header.Get("X-Dock-Action") == "1"
 			cli := r.Header.Get("Origin") == "" && token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(r.Header.Get("X-Dock-Token"))) == 1
@@ -65,14 +70,22 @@ func (m *manager) handler(port, token string) http.HandlerFunc {
 			parts := strings.Split(r.URL.Path, "/")
 			if len(parts) == 5 && parts[1] == "api" && parts[2] == "services" {
 				var err error
-				if parts[4] == "schedule" {
+				switch parts[4] {
+				case "schedule":
 					params, parseErr := url.ParseQuery(r.URL.RawQuery)
 					if parseErr != nil || len(params) != 2 || len(params["start"]) != 1 || len(params["stop"]) != 1 {
 						jsonReply(w, 400, map[string]string{"error": "请分别指定启动和停止时间，留空表示关闭"})
 						return
 					}
 					err = m.setSchedule(parts[3], dailySchedule{Start: params.Get("start"), Stop: params.Get("stop")})
-				} else {
+				case "url":
+					params, parseErr := url.ParseQuery(r.URL.RawQuery)
+					if parseErr != nil || len(params) != 1 || len(params["url"]) != 1 {
+						jsonReply(w, 400, map[string]string{"error": "请指定一个访问地址，留空表示清除"})
+						return
+					}
+					err = m.setURL(parts[3], params.Get("url"))
+				default:
 					err = m.act(parts[3], parts[4])
 				}
 				if err != nil {
@@ -175,6 +188,7 @@ const usage = `Service Dock · 本机服务台
   service-dock start|stop|restart NAME     操作已登记服务
   service-dock delete NAME                 取消管理并清除定时，不改变服务运行状态
   service-dock schedule NAME HH:MM HH:MM   每日启动、停止时间，用 - 关闭对应定时
+  service-dock url NAME URL                设置 Web 访问地址，用 - 清除
   service-dock list                        列出状态
 可设置 SERVICE_DOCK_PORT 和 SERVICE_DOCK_HOME。`
 
@@ -242,12 +256,10 @@ func run(args []string) error {
 			}
 			verb = "start"
 		}
-		if verb != "start" && verb != "stop" && verb != "restart" && verb != "schedule" && verb != "delete" {
-			return errors.New(usage)
-		}
 		method = "POST"
 		path += "/" + args[1] + "/" + verb
-		if verb == "schedule" {
+		switch verb {
+		case "schedule":
 			if len(args) != 4 {
 				return errors.New(usage)
 			}
@@ -262,7 +274,21 @@ func run(args []string) error {
 				return err
 			}
 			path += "?" + url.Values{"start": {schedule.Start}, "stop": {schedule.Stop}}.Encode()
-		} else if verb == "delete" && len(args) != 2 {
+		case "url":
+			if len(args) != 3 {
+				return errors.New(usage)
+			}
+			address := args[2]
+			if address == "-" {
+				address = ""
+			}
+			path += "?" + url.Values{"url": {address}}.Encode()
+		case "delete":
+			if len(args) != 2 {
+				return errors.New(usage)
+			}
+		case "start", "stop", "restart":
+		default:
 			return errors.New(usage)
 		}
 	}

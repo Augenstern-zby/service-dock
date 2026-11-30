@@ -2,6 +2,8 @@
 
 一个 Go 可执行文件管理 Windows / Linux 本机开发服务。浏览器界面、图标、动效、Agent skill 全部内嵌，运行无需 Python、Node、systemd 或互联网。
 
+点顶栏「本机统计」查看 CPU、内存、系统盘容量、磁盘读写和网络收发速率。Linux 显示 1 分钟系统负载，Windows 显示 CPU 等待队列。面板打开时每两秒刷新，速率需要两次采样才能显示。
+
 ## 安装
 
 从 `dist/` 解压对应平台的 ZIP。Linux 执行 `./service-dock serve`，Windows 在 PowerShell 执行 `.\service-dock.exe serve`（也可双击）。打开 **http://127.0.0.1:9764**。保留管理器进程；关闭浏览器不影响服务。Ctrl+C 会停止受管服务再退出。
@@ -20,6 +22,8 @@ service-dock stop web-preview
 ```
 
 Windows 示例：`service-dock run web-preview -- powershell.exe -NoProfile -File .\serve.ps1 --stop-cmd powershell.exe -NoProfile -File .\stop.ps1`。示例脚本由项目提供。若没有专用停止命令，省略整个 `--stop-cmd ...`，例如 `service-dock run docs -- python3 -m http.server 8123 --bind 127.0.0.1`。
+
+Web 服务登记后，可执行 `service-dock url docs http://127.0.0.1:8123` 保存访问地址。点击服务名下的地址可在新标签页打开。地址应使用 HTTP 或 HTTPS，请勿包含密码或令牌。执行 `service-dock url docs -` 可清除地址。
 
 在服务行点「定时」，分别填写每日启动、停止时间，留空即取消对应操作。也可执行 `service-dock schedule web-preview 09:00 18:30`；只保留定时停止用 `service-dock schedule web-preview - 18:30`，全部取消用 `service-dock schedule web-preview - -`。按管理器本机时间执行，两个时间不能相同。设置随登记保存，关闭浏览器不影响执行；管理器退出期间错过的操作不会补跑。定时操作失败时，错误输出在管理器终端。
 

@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +23,7 @@ type spec struct {
 	Dir      string        `json:"cwd"`
 	Start    []string      `json:"start"`
 	Stop     []string      `json:"stop,omitempty"`
+	URL      string        `json:"url,omitempty"`
 	Schedule dailySchedule `json:"schedule"`
 }
 
@@ -50,12 +53,24 @@ type status struct {
 	State    string        `json:"state"`
 	PID      int           `json:"pid"`
 	Custom   bool          `json:"customStop"`
+	URL      string        `json:"url,omitempty"`
 	Schedule dailySchedule `json:"schedule"`
 }
 
 func (s spec) validate() error {
 	if !validName.MatchString(s.Name) || !filepath.IsAbs(s.Dir) || len(s.Start) == 0 || s.Start[0] == "" || (len(s.Stop) > 0 && s.Stop[0] == "") {
 		return errors.New("无效的名称、工作目录或命令")
+	}
+	if s.URL != "" {
+		address, err := url.Parse(s.URL)
+		if err != nil || (address.Scheme != "http" && address.Scheme != "https") || address.Hostname() == "" || address.User != nil {
+			return errors.New("请指定不含用户名或密码的完整 HTTP/HTTPS 地址")
+		}
+		if port := address.Port(); port != "" {
+			if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+				return errors.New("访问地址的端口超出范围")
+			}
+		}
 	}
 	return s.Schedule.validate()
 }
@@ -88,6 +103,7 @@ func register(root string, s spec) error {
 		var old spec
 		if json.Unmarshal(data, &old) == nil {
 			s.Schedule = old.Schedule
+			s.URL = old.URL
 			if reflect.DeepEqual(old, s) {
 				return nil
 			}
@@ -229,7 +245,7 @@ func (m *manager) list() ([]status, error) {
 		if err != nil {
 			return nil, err
 		}
-		state := status{Name: s.Name, Dir: s.Dir, State: "inactive", Custom: len(s.Stop) > 0, Schedule: s.Schedule}
+		state := status{Name: s.Name, Dir: s.Dir, State: "inactive", Custom: len(s.Stop) > 0, URL: s.URL, Schedule: s.Schedule}
 		p := m.processes[s.Name]
 		if p.running() {
 			state.State = "active"
@@ -270,6 +286,20 @@ func (m *manager) setSchedule(name string, schedule dailySchedule) error {
 		return err
 	}
 	s.Schedule = schedule
+	return writeSpec(filepath.Join(m.root, name+".json"), s, true)
+}
+
+func (m *manager) setURL(name, address string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.read(name)
+	if err != nil {
+		return err
+	}
+	s.URL = address
+	if err := s.validate(); err != nil {
+		return err
+	}
 	return writeSpec(filepath.Join(m.root, name+".json"), s, true)
 }
 

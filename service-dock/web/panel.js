@@ -38,6 +38,16 @@ function render() {
     const info = element('div', '', '');
     info.append(element('strong', '', item.name), element('span', 'meta', item.cwd + (item.pid ? ` · PID ${item.pid}` : '')));
     info.title = info.lastChild.textContent;
+    if (item.url) {
+      const link = element('a', 'access-link', '');
+      link.href = item.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.title = item.url;
+      link.setAttribute('aria-label', `访问 ${item.name}：${item.url}（在新标签页打开）`);
+      link.append(icon('arrow-up-right'), element('span', 'meta', item.url));
+      info.append(link);
+    }
     const times = ['start','stop'].filter(key => item.schedule[key]).map(key => `${item.schedule[key]} ${verbs[key]}`);
     if (times.length) info.append(element('span', 'mode', `每天 ${times.join(' · ')}`));
     identity.append(tile,info);
@@ -102,6 +112,59 @@ async function refresh() {
   } finally { busy = false; render(); }
 }
 
+const hostPanel = byId('host-stats');
+let readingHost = false;
+
+function formatBytes(bytes) {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+  let unit = 0;
+  while (bytes >= 1024 && unit < units.length - 1) {
+    bytes /= 1024;
+    unit++;
+  }
+  return `${bytes.toFixed(unit ? 1 : 0)} ${units[unit]}`;
+}
+
+function renderHost(data) {
+  const windows = data?.platform === 'windows';
+  const load = data?.load;
+  const cpu = data?.cpu;
+  const formatSpace = space => space ? `${formatBytes(space.used)} / ${formatBytes(space.total)}` : null;
+  byId('host-load-label').textContent = windows ? 'CPU 等待队列' : '系统负载（1 分钟）';
+  for (const [key, text, percent] of [
+    ['load', load == null ? null : load.toFixed(windows ? 0 : 2), !windows && load != null ? load / data.cpus * 100 : null],
+    ['cpu', cpu == null ? null : `${cpu.toFixed(1)}%`, cpu],
+    ['memory', formatSpace(data?.memory), data?.memory ? data.memory.used / data.memory.total * 100 : null],
+    ['disk', formatSpace(data?.disk), data?.disk ? data.disk.used / data.disk.total * 100 : null],
+  ]) {
+    byId(`host-${key}`).textContent = text ?? '—';
+    const meter = byId(`host-${key}-meter`);
+    meter.hidden = key === 'load' && windows;
+    if (percent == null) meter.removeAttribute('value');
+    else meter.value = Math.min(percent, 100);
+  }
+  for (const [key, value] of Object.entries({read: data?.diskRead, write: data?.diskWrite, upload: data?.upload, download: data?.download})) {
+    byId(`host-${key}`).textContent = value == null ? '—' : `${formatBytes(value)}/s`;
+  }
+}
+
+async function refreshHost() {
+  if (readingHost || document.hidden || !hostPanel.matches(':popover-open')) return;
+  readingHost = true;
+  const status = byId('host-status');
+  try {
+    renderHost(await request('/api/host', {signal: AbortSignal.timeout(5000)}));
+    status.hidden = true;
+  } catch {
+    renderHost(null);
+    const message = '读取本机统计失败，稍后自动重试。';
+    if (status.textContent !== message) status.textContent = message;
+    status.hidden = false;
+  } finally {
+    readingHost = false;
+  }
+}
+
 async function change(name, verb, query = '') {
   if (busy) return false;
   busy = true;
@@ -144,5 +207,8 @@ document.querySelectorAll('[data-filter]').forEach(tab => tab.onclick = () => {
   render();
 });
 byId('address').textContent = location.host;
+byId('host-address').textContent = location.host;
+hostPanel.addEventListener('toggle', refreshHost);
+setInterval(refreshHost, 2000);
 refresh();
 setInterval(() => { if (!document.hidden && !byId('schedule').open) refresh(); }, 5000);

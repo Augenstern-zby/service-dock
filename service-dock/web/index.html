@@ -1,6 +1,20 @@
 <!doctype html>
 <html lang="zh-CN" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Service Dock · 服务工作台</title><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/vendor/pico.min.css"><link rel="stylesheet" href="/vendor/animate.min.css"><link rel="stylesheet" href="/panel.css"><script defer src="/panel.js"></script></head>
-<body><header><div class="shell top"><a class="brand" href="/"><img src="/mark.svg" alt="">Service Dock</a><span class="split"></span><span class="crumb">个人工作区</span><span class="host"><i></i>本机连接</span><button id="guide" class="quiet"><img src="/vendor/icons/book-open.svg" alt="">接入指南</button></div></header>
+<body><header><div class="shell top"><a class="brand" href="/"><img src="/mark.svg" alt="">Service Dock</a><span class="split"></span><span class="crumb">个人工作区</span><span class="host"><i></i>本机连接</span><button id="guide" class="quiet" aria-label="接入指南"><img src="/vendor/icons/book-open.svg" alt=""><span>接入指南</span></button><button class="quiet host-toggle" popovertarget="host-stats"><img src="/vendor/icons/server.svg" alt="">本机统计</button></div></header>
+<section id="host-stats" class="host-stats" popover aria-labelledby="host-title">
+  <div class="host-heading"><span class="service-icon"><img src="/vendor/icons/server.svg" alt=""></span><div><h2 id="host-title">本机统计</h2><p id="host-address" class="meta"></p></div></div>
+  <p id="host-status" role="status">正在读取本机统计…</p>
+  <dl class="host-usage">
+    <div><dt><img src="/vendor/icons/activity.svg" alt=""><span id="host-load-label">系统负载</span></dt><dd><span id="host-load">—</span><meter id="host-load-meter" max="100" aria-hidden="true"></meter></dd></div>
+    <div><dt><img src="/vendor/icons/monitor.svg" alt="">CPU</dt><dd><span id="host-cpu">—</span><meter id="host-cpu-meter" max="100" aria-hidden="true"></meter></dd></div>
+    <div><dt><img src="/vendor/icons/layers.svg" alt="">内存</dt><dd><span id="host-memory">—</span><meter id="host-memory-meter" max="100" aria-hidden="true"></meter></dd></div>
+    <div><dt><img src="/vendor/icons/hard-drive.svg" alt="">系统盘</dt><dd><span id="host-disk">—</span><meter id="host-disk-meter" max="100" aria-hidden="true"></meter></dd></div>
+  </dl>
+  <dl class="host-rates">
+    <div><dt>磁盘读</dt><dd id="host-read">—</dd></div><div><dt>磁盘写</dt><dd id="host-write">—</dd></div>
+    <div><dt>上传</dt><dd id="host-upload">—</dd></div><div><dt>下载</dt><dd id="host-download">—</dd></div>
+  </dl>
+</section>
 <main class="shell">
 <section class="hero"><div class="intro"><h1>服务工作台<span aria-hidden="true">.</span></h1><p>集中管理 Agent 在这台设备上启动的服务。</p><div class="endpoint"><img src="/vendor/icons/square-terminal.svg" alt=""><span id="address">localhost</span></div></div>
 <svg class="dock-art" viewBox="0 0 450 175" aria-hidden="true"><defs><pattern id="mesh" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="#7d9c93"/></pattern><g id="slab" stroke-linejoin="round" stroke-width="1.4"><path d="m0 0 101-44 98 29-102 49z" fill="#7f9e91" stroke="#adbfaa"/><path d="m0 0 97 34v17L0 17z" fill="#335a50" stroke="#90aa98"/><path d="m97 34 102-49V2L97 51z" fill="#466c60" stroke="#90aa98"/><path d="m10 7 38 13m-38-9 38 13" stroke="#99b5a0"/><path d="m122 30 42-20m-42 24 42-20" stroke="#153e37"/><path d="m79 31 6 2" stroke="#d1efa5" stroke-width="3"/></g></defs><rect width="450" height="175" fill="url(#mesh)" opacity=".6"/><g transform="translate(107 86)"><path d="m-84 51 57-25 41 13m170-61 40-19 44 12 38-18m-102 88 41 14 50-23" fill="none" stroke="#8db59e" stroke-width="1.4"/><use href="#slab" y="16"/><use href="#slab" y="-8"/><use href="#slab" y="-32"/><path d="m47-38 54-23 49 15-53 25z" fill="#52786a" stroke="#d0e1c5"/><path d="m68-38 33-14 28 8-33 15z" fill="none" stroke="#c6e7b1"/><g fill="#cef3ae"><circle cx="-84" cy="51" r="3"/><circle cx="286" cy="-67" r="3"/><circle cx="286" cy="33" r="3"/></g></g></svg></section>
@@ -15,4 +29,4 @@
 <p>按管理器本机时间执行，留空即关闭该项。管理器退出期间不执行，也不补跑。</p>
 <p id="schedule-error" role="alert"></p><div class="dialog-actions"><button type="button" class="secondary outline" id="cancel-schedule">取消</button><button type="submit">保存</button></div></form>
 </article></div></dialog>
-<dialog id="help" aria-labelledby="guide-title"><div class="pico"><article class="animate__animated animate__fadeInUp"><h2 id="guide-title">接入一个服务</h2><p>运行一次安装命令，然后在新的 Agent 会话中打开项目。</p><pre><code>service-dock install-skill</code></pre><p>告诉 Agent：「启动当前项目，登记项目提供的启动和停止命令。」</p><p>没有专用停止命令时，面板会标记为「进程树」。面板只管理通过 Service Dock 登记的服务。</p><form method="dialog"><button>知道了</button></form></article></div></dialog></body></html>
+<dialog id="help" aria-labelledby="guide-title"><div class="pico"><article class="animate__animated animate__fadeInUp"><h2 id="guide-title">接入一个服务</h2><p>运行一次安装命令，然后在新的 Agent 会话中打开项目。</p><pre><code>service-dock install-skill</code></pre><p>告诉 Agent：「启动当前项目，登记项目提供的启动和停止命令。」</p><p>Web 服务可用 <code>service-dock url NAME URL</code> 添加访问地址。</p><p>没有专用停止命令时，面板会标记为「进程树」。面板只管理通过 Service Dock 登记的服务。</p><form method="dialog"><button>知道了</button></form></article></div></dialog></body></html>

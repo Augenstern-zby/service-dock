@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -150,12 +151,21 @@ func TestScheduleAndDelete(t *testing.T) {
 	post("schedule?start=&stop=25:00", "secret", 409)
 	post("schedule?start=08:00&stop=08:00", "secret", 409)
 	post("schedule", "secret", 400)
+	address := "http://127.0.0.1:8123/docs?view=wide&lang=zh#intro"
+	setURL := "url?" + url.Values{"url": {address}}.Encode()
+	post(setURL, "", 403)
+	post(setURL, "secret", 200)
+	post("url?url=javascript%3Aalert%281%29", "secret", 409)
+	post("url?url=localhost%3A8123", "secret", 409)
+	post("url?url=https%3A%2F%2Fuser%40localhost", "secret", 409)
+	post("url?url=https%3A%2F%2Flocalhost%3A65536", "secret", 409)
+	post("url", "secret", 400)
 	if err := register(root, s); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := m.list()
-	if err != nil || len(rows) != 1 || rows[0].Schedule != (dailySchedule{Start: "08:00", Stop: "18:30"}) {
-		t.Fatalf("schedule not preserved: %+v, %v", rows, err)
+	if err != nil || len(rows) != 1 || rows[0].URL != address || rows[0].Schedule != (dailySchedule{Start: "08:00", Stop: "18:30"}) {
+		t.Fatalf("URL or schedule not preserved: %+v, %v", rows, err)
 	}
 	morning := time.Date(2026, 11, 22, 8, 0, 0, 0, time.Local)
 	m.runDue(morning.Add(-time.Minute))
@@ -165,6 +175,12 @@ func TestScheduleAndDelete(t *testing.T) {
 	m.runDue(morning)
 	if !m.processes[s.Name].running() {
 		t.Fatal("expected running service")
+	}
+	proc := m.processes[s.Name]
+	post("url?url=", "secret", 200)
+	rows, err = m.list()
+	if err != nil || len(rows) != 1 || rows[0].URL != "" || m.processes[s.Name] != proc || !proc.running() {
+		t.Fatalf("clearing the URL should leave the running process unchanged: %+v, %v", rows, err)
 	}
 	m.runDue(morning.Add(10*time.Hour + 30*time.Minute))
 	if m.processes[s.Name].running() {

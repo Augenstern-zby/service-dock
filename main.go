@@ -42,8 +42,9 @@ func (m *manager) handler(port, token string) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-		if r.Host != "127.0.0.1:"+port && r.Host != "localhost:"+port {
-			jsonReply(w, 403, map[string]string{"error": "仅支持本机访问"})
+		hostname, hostPort, err := net.SplitHostPort(r.Host)
+		if err != nil || hostPort != port || (hostname != "localhost" && net.ParseIP(hostname).To4() == nil) {
+			jsonReply(w, 403, map[string]string{"error": "请使用 IPv4 地址或 localhost 访问"})
 			return
 		}
 		if r.Method == "GET" && r.URL.Path == "/api/services" {
@@ -113,7 +114,7 @@ func serve(root, port string) error {
 	if err = lockManager(lock); err != nil {
 		return errors.New("此数据目录已有管理器在运行")
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:"+port)
+	listener, err := net.Listen("tcp4", "0.0.0.0:"+port)
 	if err != nil {
 		return err
 	}
@@ -136,7 +137,7 @@ func serve(root, port string) error {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
-	fmt.Printf("Service Dock: http://127.0.0.1:%s\n", port)
+	fmt.Printf("Service Dock: http://127.0.0.1:%s (listening on 0.0.0.0:%s)\n", port, port)
 	for {
 		next := time.Now().Truncate(time.Minute).Add(time.Minute)
 		select {
@@ -182,7 +183,7 @@ func installSkill() error {
 }
 
 const usage = `Service Dock · 本机服务台
-  service-dock serve                       启动面板（默认 127.0.0.1:9764）
+  service-dock serve                       启动面板（默认监听 0.0.0.0:9764）
   service-dock install-skill               为当前用户安装 Agent skill
   service-dock run NAME -- CMD ARG... [--stop-cmd CMD ARG...]
   service-dock start|stop|restart NAME     操作已登记服务

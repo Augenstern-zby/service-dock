@@ -6,7 +6,7 @@
 
 ## 安装
 
-从 `dist/` 解压对应平台的 ZIP。Linux 执行 `./service-dock serve`，Windows 在 PowerShell 执行 `.\service-dock.exe serve`（也可双击）。打开 **http://127.0.0.1:9764**。保留管理器进程；关闭浏览器不影响服务。Ctrl+C 会停止受管服务再退出。
+从 `dist/` 解压对应平台的 ZIP。Linux 执行 `./service-dock serve`，Windows 在 PowerShell 执行 `.\service-dock.exe serve`（也可双击）。默认监听所有 IPv4 接口。本机打开 **http://127.0.0.1:9764**，同一局域网的设备可用 `http://主机IP:9764` 访问。保留管理器进程；关闭浏览器不影响服务。Ctrl+C 会停止受管服务再退出。
 
 另开终端，在解压目录执行 `./service-dock install-skill` 或 `.\service-dock.exe install-skill`，新开 Agent 会话。如果二进制不在 PATH，请把绝对路径告诉 Agent。安装仅写入 `~/.agents/skills/service-dock/SKILL.md`，不同内容不会被覆盖。其他兼容客户端可复制该文件至其 skill 目录。
 
@@ -32,7 +32,7 @@ Web 服务登记后，可执行 `service-dock url docs http://127.0.0.1:8123` �
 - 启动命令必须在前台持续运行，停止命令必须只针对该实例。两者都按参数列表执行，不自动经 shell；可执行文件在登记时解析，脚本在登记的工作目录运行，环境来自管理器。不要在参数中放密钥。
 - 项目停止命令优先。该命令失败、超过 8 秒或完成后 4 秒主进程仍在运行时，会报告失败且不重启；不会偷偷换成强杀。若未提供停止命令，Linux 向独立进程组发送 TERM，3 秒后必要时 KILL；Windows 关闭 Job Object 来终止受管树。退出整个管理器时会兜底清理。
 - Linux 数据位于 `${XDG_CONFIG_HOME:-~/.config}/service-dock`，Windows 为 `%AppData%\service-dock`。每个服务一份 JSON、一个本次启动的日志。相同定义可重复登记，不同定义不覆盖。关闭管理器后可编辑或移除定义。重启后保留目录、不自动重启服务。不要在 Linux 强杀管理器，异常退出后先核查遗留进程再启动服务。
-- 可设置 `SERVICE_DOCK_HOME`（私有本地目录，支持硬链接的文件系统）、`SERVICE_DOCK_PORT`（默认 9764），管理器和 CLI 要一致。仅供可信单用户本机；不要反向代理到公网。网页没有命令编辑入口，跨来源操作会被拒绝。
+- 可设置 `SERVICE_DOCK_HOME`（私有本地目录，支持硬链接的文件系统）、`SERVICE_DOCK_PORT`（默认 9764），管理器和 CLI 要一致。面板没有登录验证，仅在可信网络使用，不要暴露到公网。网页没有命令编辑入口，跨来源操作会被拒绝。
 
 ## 从 Python 版升级
 

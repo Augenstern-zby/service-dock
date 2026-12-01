@@ -105,7 +105,16 @@ func TestBrowserBoundary(t *testing.T) {
 	for _, test := range []struct {
 		method, host, origin, header, token string
 		want                                int
-	}{{"GET", "evil.test", "", "", "", 403}, {"GET", "127.0.0.1:9764", "", "", "", 200}, {"POST", "127.0.0.1:9764", "http://elsewhere.test", "1", "", 403}, {"POST", "127.0.0.1:9764", "", "", "", 403}, {"POST", "127.0.0.1:9764", "http://127.0.0.1:9764", "1", "", 409}, {"POST", "127.0.0.1:9764", "", "", "testsecret", 409}} {
+	}{
+		{"GET", "evil.test", "", "", "", 403},
+		{"GET", "127.0.0.1:9764", "", "", "", 200},
+		{"GET", "192.168.1.13:9764", "", "", "", 200},
+		{"POST", "192.168.1.13:9764", "http://elsewhere.test", "1", "", 403},
+		{"POST", "192.168.1.13:9764", "http://192.168.1.13:9764", "1", "", 409},
+		{"POST", "127.0.0.1:9764", "", "", "", 403},
+		{"POST", "127.0.0.1:9764", "http://127.0.0.1:9764", "1", "", 409},
+		{"POST", "127.0.0.1:9764", "", "", "testsecret", 409},
+	} {
 		path := "/api/services"
 		if test.method == "POST" {
 			path += "/unknown/start"

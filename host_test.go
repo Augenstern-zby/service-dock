@@ -25,6 +25,14 @@ func TestHostEndpoint(t *testing.T) {
 	if response.Code != 200 || stats.Platform != runtime.GOOS || stats.CPUs < 1 || stats.CPU != nil || stats.DiskRead != nil || stats.Upload != nil {
 		t.Fatalf("unexpected initial sample: HTTP %d %s", response.Code, response.Body)
 	}
+	if stats.Disks == nil {
+		t.Fatal("host response must provide a disk array")
+	}
+	for _, disk := range stats.Disks {
+		if disk.Path == "" || disk.Total == 0 || disk.Used != nil && *disk.Used > disk.Total {
+			t.Errorf("invalid disk usage: %+v", disk)
+		}
+	}
 }
 
 func TestHostCounterDeltas(t *testing.T) {

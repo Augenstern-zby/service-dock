@@ -135,7 +135,6 @@ function renderHost(data) {
     ['load', load == null ? null : load.toFixed(windows ? 0 : 2), !windows && load != null ? load / data.cpus * 100 : null],
     ['cpu', cpu == null ? null : `${cpu.toFixed(1)}%`, cpu],
     ['memory', formatSpace(data?.memory), data?.memory ? data.memory.used / data.memory.total * 100 : null],
-    ['disk', formatSpace(data?.disk), data?.disk ? data.disk.used / data.disk.total * 100 : null],
   ]) {
     byId(`host-${key}`).textContent = text ?? '—';
     const meter = byId(`host-${key}-meter`);
@@ -143,6 +142,23 @@ function renderHost(data) {
     if (percent == null) meter.removeAttribute('value');
     else meter.value = Math.min(percent, 100);
   }
+  const disks = data?.disks?.length ? data.disks : [{path: '物理磁盘'}];
+  byId('host-disks').replaceChildren(...disks.map(disk => {
+    const row = element('div', '', '');
+    const label = element('dt', '', '');
+    label.append(icon('hard-drive'), element('span', '', disk.path));
+    const text = disk.used != null ? formatSpace(disk) : disk.total ? `— / ${formatBytes(disk.total)}` : '—';
+    const usage = element('dd', '', text);
+    if (disk.used != null && disk.total) {
+      const meter = document.createElement('meter');
+      meter.max = 100;
+      meter.value = disk.used / disk.total * 100;
+      meter.setAttribute('aria-hidden', 'true');
+      usage.append(meter);
+    }
+    row.append(label, usage);
+    return row;
+  }));
   for (const [key, value] of Object.entries({read: data?.diskRead, write: data?.diskWrite, upload: data?.upload, download: data?.download})) {
     byId(`host-${key}`).textContent = value == null ? '—' : `${formatBytes(value)}/s`;
   }

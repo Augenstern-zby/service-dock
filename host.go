@@ -3,6 +3,8 @@ package main
 import (
 	"net"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -12,14 +14,42 @@ type spaceUsage struct {
 	Total uint64 `json:"total"`
 }
 
+type diskUsage struct {
+	Path      string  `json:"path"`
+	Used      *uint64 `json:"used"`
+	Total     uint64  `json:"total"`
+	uncertain bool
+}
+
+func addDiskUsage(disks map[*diskUsage]struct{}, used uint64, attributable bool) {
+	for disk := range disks {
+		if disk.uncertain {
+			continue
+		}
+		if !attributable || len(disks) != 1 {
+			disk.Used, disk.uncertain = nil, true
+			continue
+		}
+		if disk.Used == nil {
+			disk.Used = new(uint64)
+		}
+		if used > disk.Total-*disk.Used {
+			disk.Used, disk.uncertain = nil, true
+			continue
+		}
+		*disk.Used += used
+	}
+}
+
 // The pair holds total/busy CPU ticks, read/write bytes, or received/sent bytes.
 type hostCounters struct{ first, second uint64 }
 
 type hostSample struct {
-	load         *float64
-	cpu          *hostCounters
-	memory, disk *spaceUsage
-	diskIO, net  map[string]hostCounters
+	load        *float64
+	cpu         *hostCounters
+	memory      *spaceUsage
+	disks       []diskUsage
+	diskIO, net map[string]hostCounters
 }
 
 type hostStats struct {
@@ -28,7 +58,7 @@ type hostStats struct {
 	Load      *float64    `json:"load"`
 	CPU       *float64    `json:"cpu"`
 	Memory    *spaceUsage `json:"memory"`
-	Disk      *spaceUsage `json:"disk"`
+	Disks     []diskUsage `json:"disks"`
 	DiskRead  *float64    `json:"diskRead"`
 	DiskWrite *float64    `json:"diskWrite"`
 	Download  *float64    `json:"download"`
@@ -51,9 +81,10 @@ func (m *hostMonitor) stats() hostStats {
 		return m.cached
 	}
 	sample := readHostSample()
+	slices.SortFunc(sample.disks, func(a, b diskUsage) int { return strings.Compare(a.Path, b.Path) })
 	stats := hostStats{
 		Platform: runtime.GOOS, CPUs: runtime.NumCPU(),
-		Load: sample.load, Memory: sample.memory, Disk: sample.disk,
+		Load: sample.load, Memory: sample.memory, Disks: sample.disks,
 	}
 	if gap <= 6*time.Second {
 		stats.CPU = cpuPercent(m.previous.cpu, sample.cpu)
